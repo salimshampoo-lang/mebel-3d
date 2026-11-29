@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mebel 3D — Detal Joylashuvi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181b22;
+      --panel-2: #222732;
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #ff7a00;
+      --accent-soft: rgba(255, 122, 0, 0.16);
+      --border: #2c3240;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 600;
+    }
+    .controls-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    select, input, button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    button.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #ffb066;
+    }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 10px;
+      padding: 10px;
+      flex: 1;
+    }
+    @media (max-width: 820px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .viewer-box {
+      position: relative;
+      background: #14171d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      min-height: 360px;
+      height: 62vh;
+      overflow: hidden;
+    }
+    #canvas-wrap {
+      width: 100%;
+      height: 100%;
+    }
+    .overlay-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(15, 17, 21, 0.82);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .overlay-badge strong { color: var(--text); }
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .card h2 {
+      font-size: 13px;
+      margin: 0 0 8px 0;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .search-group {
+      display: flex;
+      gap: 6px;
+    }
+    .search-group input { flex: 1; min-width: 0; }
+    .status-msg {
+      margin-top: 8px;
+      font-size: 12px;
+      min-height: 18px;
+      color: var(--muted);
+    }
+    .status-msg.ok { color: var(--ok); }
+    .status-msg.err { color: var(--err); }
+    #qr-reader {
+      margin-top: 8px;
+      border-radius: 8px;
+      overflow: hidden;
+      display: none;
+    }
+    .detail-kv {
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .detail-kv div { margin-bottom: 4px; }
+    .detail-kv span { color: var(--muted); }
+    .parts-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .part-item {
+      text-align: left;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 9px;
+      font-size: 12px;
+    }
+    .part-item.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #ffb066;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>3D Mebel &amp; Detal Qidiruv</h1>
+    <div class="controls-row">
+      <select id="modelSelect" title="Modelni tanlang"></select>
+      <button id="resetBtn" type="button">Barchasi</button>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <div class="viewer-box">
+      <div id="canvas-wrap"></div>
+      <div class="overlay-badge" id="hudInfo">
+        Model: <strong>1001 — Shkaf (SHK01)</strong> | Detalga bosing yoki skanerlang
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="card">
+        <h2>QR / Kod Qidiruv</h2>
+        <div class="search-group">
+          <input id="codeInput" type="text" placeholder="Masalan: SHK01-D08, D08, 1001_D08..." />
+          <button id="findBtn" class="primary" type="button">Topish</button>
+        </div>
+        <div class="controls-row" style="margin-top: 8px;">
+          <button id="camBtn" type="button">Kamera QR</button>
+          <button id="tgQrBtn" type="button">Telegram QR</button>
+        </div>
+        <div id="qr-reader"></div>
+        <div id="statusMsg" class="status-msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Tanlangan Detal</h2>
+        <div id="detailInfo" class="detail-kv">
+          <span>Hali detal tanlanmagan. Kod kiriting, QR skanerlang yoki 3D modeldagi detalni bosing.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Detallar Ro‘yxati (<span id="partsCount">0</span>)</h2>
+        <input id="filterInput" type="text" placeholder="Ro‘yxatdan filtrlash..." style="width: 100%;" />
+        <div id="partsList" class="parts-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const BUILTIN_SHKAF_PARTS = [
+      { key: 'SHK01-D01', size: [0.016, 1.968, 0.544], pos: [-0.392, 1.000, -0.008], color: 0xcab794 },
+      { key: 'SHK01-D02', size: [0.016, 1.968, 0.544], pos: [ 0.392, 1.000, -0.008], color: 0xcab794 },
+      { key: 'SHK01-D03', size: [0.800, 0.016, 0.560], pos: [ 0.000, 1.992,  0.000], color: 0xc4b08e },
+      { key: 'SHK01-D04', size: [0.800, 0.016, 0.560], pos: [ 0.000, 0.008,  0.000], color: 0xc4b08e },
+      { key: 'SHK01-D05', size: [0.780, 1.980, 0.003], pos: [ 0.000, 1.000, -0.278], color: 0x9e907c },
+      { key: 'SHK01-D06', size: [0.768, 0.016, 0.520], pos: [ 0.000, 0.660, -0.012], color: 0xd4c29e },
+      { key: 'SHK01-D07', size: [0.768, 0.016, 0.520], pos: [ 0.000, 1.340, -0.012], color: 0xd4c29e },
+      { key: 'SHK01-D08', size: [0.396, 1.964, 0.016], pos: [-0.200, 1.000,  0.274], color: 0xe3d5bc },
+      { key: 'SHK01-D09', size: [0.396, 1.964, 0.016], pos: [ 0.200, 1.000,  0.274], color: 0xe3d5bc }
+    ];
+
+    // Qo'shimcha GLB modellar qo'shsangiz, shu ro'yxatga kiriting (builtin: true bo'lsa tashqi GLB talab qilmaydi):
+    const MODELS = [
+      { code: '1001', prefix: 'SHK01', title: '1001 — Shkaf (SHK01)', builtin: 'shkaf01' }
+      // Masalan: { code: '1002', prefix: 'KUX01', title: '1002 — Oshxona (KUX01)', url: './oshxona_KUX01.glb' }
+    ];
+
+    const PART_META = {
+      'SHK01-D01': { name: 'Chap yon devor', size: '1968×544×16 mm', edge: 'Kroma: 2 mm oldi', hw: 'Ekssentrik / shkant', loc: 'Chap yon tomon' },
+      'SHK01-D02': { name: "O'ng yon devor", size: '1968×544×16 mm', edge: 'Kroma: 2 mm oldi', hw: 'Ekssentrik / shkant', loc: "O'ng yon tomon" },
+      'SHK01-D03': { name: 'Yuqori qopqoq', size: '800×560×16 mm', edge: 'Kroma: 2 mm oldi/yon', hw: 'Konfirmat / shkant', loc: 'Eng yuqori qism' },
+      'SHK01-D04': { name: 'Pastki baza', size: '800×560×16 mm', edge: 'Kroma: 2 mm oldi/yon', hw: 'Konfirmat / tayanch', loc: 'Eng pastki asos' },
+      'SHK01-D05': { name: 'Orqa devor (HDF)', size: '1950×780×3 mm', edge: 'Kromasiz', hw: 'Skoba / shurup', loc: 'Orqa tomon' },
+      'SHK01-D06': { name: 'Pastki polka', size: '768×520×16 mm', edge: 'Kroma: 0.4/2 mm', hw: 'Polkaderjatel', loc: 'Ichki pastki qism' },
+      'SHK01-D07': { name: 'Yuqori polka', size: '768×520×16 mm', edge: 'Kroma: 0.4/2 mm', hw: 'Polkaderjatel', loc: 'Ichki yuqori qism' },
+      'SHK01-D08': { name: 'Chap eshik (fasad)', size: '1956×396×16 mm', edge: 'Kroma: 2 mm 4 tomon', hw: 'Mebel petlyasi', loc: 'Old chap fasad' },
+      'SHK01-D09': { name: "O'ng eshik (fasad)", size: '1956×396×16 mm', edge: 'Kroma: 2 mm 4 tomon', hw: 'Mebel petlyasi', loc: "Old o'ng fasad" }
+    };
+
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const wrap = document.getElementById('canvas-wrap');
+    const modelSelect = document.getElementById('modelSelect');
+    const resetBtn = document.getElementById('resetBtn');
+    const codeInput = document.getElementById('codeInput');
+    const findBtn = document.getElementById('findBtn');
+    const camBtn = document.getElementById('camBtn');
+    const tgQrBtn = document.getElementById('tgQrBtn');
+    const qrReaderEl = document.getElementById('qr-reader');
+    const statusMsg = document.getElementById('statusMsg');
+    const detailInfo = document.getElementById('detailInfo');
+    const partsListEl = document.getElementById('partsList');
+    const partsCountEl = document.getElementById('partsCount');
+    const filterInput = document.getElementById('filterInput');
+    const hudInfo = document.getElementById('hudInfo');
+
+    modelSelect.innerHTML = '';
+    MODELS.forEach((m, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = m.title;
+      modelSelect.appendChild(opt);
+    });
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x14171d);
+
+    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / Math.max(1, wrap.clientHeight), 0.01, 200);
+    camera.position.set(1.8, 1.5, 2.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    dirLight.position.set(3, 5, 4);
+    scene.add(dirLight);
+    const backLight = new THREE.DirectionalLight(0x9bbcff, 0.5);
+    backLight.position.set(-3, -2, -3);
+    scene.add(backLight);
+
+    const grid = new THREE.GridHelper(6, 24, 0x2c3240, 0x1c2028);
+    scene.add(grid);
+
+    const loader = new GLTFLoader();
+    let currentRoot = null;
+    let meshes = [];
+    let selectedKey = null;
+    let pulsePhase = 0;
+
+    function setStatus(text, type = '') {
+      statusMsg.textContent = text;
+      statusMsg.className = 'status-msg' + (type ? ' ' + type : '');
+    }
+
+    function haptic(style = 'light') {
+      try {
+        tg?.HapticFeedback?.impactOccurred(style);
+      } catch (_) {}
+    }
+
+    function parseIncomingCode(raw) {
+      if (!raw) return { modelHint: null, partHint: null, raw: '' };
+      let str = String(raw).trim();
+
+      try {
+        if (/^https?:\/\//i.test(str) || str.startsWith('t.me/')) {
+          const normalized = str.startsWith('t.me/') ? 'https://' + str : str;
+          const url = new URL(normalized);
+          const candidate =
+            url.searchParams.get('startapp') ||
+            url.searchParams.get('tgWebAppStartParam') ||
+            url.searchParams.get('part') ||
+            url.searchParams.get('code');
+          if (candidate) str = decodeURIComponent(candidate).trim();
+        }
+      } catch (_) {
+        const match = str.match(/(?:startapp|tgWebAppStartParam|part)=([^&\s]+)/i);
+        if (match) str = decodeURIComponent(match[1]).trim();
+      }
+
+      let modelHint = null;
+      let partHint = str;
+
+      const splitMatch = str.match(/^([A-Za-z0-9-]+)[_/](.+)$/);
+      if (splitMatch) {
+        modelHint = splitMatch[1].trim();
+        partHint = splitMatch[2].trim();
+      }
+
+      const codeToken = partHint.match(/([A-Za-z0-9]+[-_]?D\d{1,3}|\bD\d{1,3}\b)/i);
+      if (codeToken) {
+        partHint = codeToken[0];
+      }
+
+      return { modelHint, partHint, raw: str };
+    }
+
+    function norm(s) {
+      return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function findBestPart(queryStr) {
+      const { partHint } = parseIncomingCode(queryStr);
+      const target = norm(partHint || queryStr);
+      if (!target || !meshes.length) return null;
+
+      let found = meshes.find(m => norm(m.key) === target);
+      if (found) return found;
+
+      found = meshes.find(m => {
+        const k = norm(m.key);
+        return k.endsWith(target) && (k.length === target.length || /[a-z]/.test(k[k.length - target.length - 1] || 'a'));
+      });
+      if (found) return found;
+
+      found = meshes.find(m => norm(m.key).includes(target) || target.includes(norm(m.key)));
+      return found || null;
+    }
+
+    function applyHighlight() {
+      meshes.forEach(item => {
+        if (!selectedKey) {
+          item.mesh.material = item.originalMat;
+        } else if (item.key === selectedKey) {
+          item.mesh.material = item.highlightMat;
+        } else {
+          item.mesh.material = item.ghostMat;
+        }
+      });
+    }
+
+    function renderDetailCard(key) {
+      if (!key) {
+        detailInfo.innerHTML = '<span>Hali detal tanlanmagan. Kod kiriting, QR skanerlang yoki 3D modeldagi detalni bosing.</span>';
+        return;
+      }
+      const meta = PART_META[key] || {};
+      detailInfo.innerHTML = `
+        <div><span>Kod:</span> <strong>${key}</strong></div>
+        <div><span>Nomi:</span> ${meta.name || '3D obyekt'}</div>
+        <div><span>O‘lchami:</span> ${meta.size || '—'}</div>
+        <div><span>Kroma:</span> ${meta.edge || '—'}</div>
+        <div><span>Furnitura:</span> ${meta.hw || '—'}</div>
+        <div><span>Joylashuv:</span> ${meta.loc || '3D modelda yoritilgan'}</div>
+      `;
+    }
+
+    function renderPartsList(filterText = '') {
+      const q = norm(filterText);
+      const filtered = meshes.filter(m => {
+        if (!q) return true;
+        const meta = PART_META[m.key] || {};
+        return norm(m.key).includes(q) || norm(meta.name || '').includes(q);
+      });
+
+      partsCountEl.textContent = meshes.length;
+      partsListEl.innerHTML = '';
+
+      filtered.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'part-item' + (item.key === selectedKey ? ' selected' : '');
+        const title = PART_META[item.key]?.name ? ` — ${PART_META[item.key].name}` : '';
+        btn.innerHTML = `<span><strong>${item.key}</strong>${title}</span><span>›</span>`;
+        btn.addEventListener('click', () => selectPart(item.key, true));
+        partsListEl.appendChild(btn);
+      });
+    }
+
+    function focusCameraOnMesh(mesh) {
+      const box = new THREE.Box3().setFromObject(mesh);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.3);
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      controls.target.copy(center);
+      camera.position.copy(center).addScaledVector(dir, maxDim * 2.2);
+    }
+
+    function selectPart(key, moveCam = true) {
+      selectedKey = key || null;
+      applyHighlight();
+      renderDetailCard(selectedKey);
+      renderPartsList(filterInput.value);
+      haptic('medium');
+
+      if (selectedKey) {
+        const item = meshes.find(m => m.key === selectedKey);
+        if (item && moveCam) focusCameraOnMesh(item.mesh);
+        setStatus(`Tanlandi: ${selectedKey}`, 'ok');
+      } else {
+        setStatus('Barcha detallar ko‘rsatilmoqda');
+      }
+    }
+
+    function registerMesh(child, fallbackKey) {
+      const key = (child.name && child.name.trim()) ? child.name.trim() : fallbackKey;
+      const baseColor = child.material?.color ? child.material.color.getHex() : 0x8fa3bf;
+
+      const originalMat = child.material.clone();
+      const ghostMat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false
+      });
+      const highlightMat = new THREE.MeshStandardMaterial({
+        color: 0xff7a00,
+        emissive: 0xff5500,
+        emissiveIntensity: 0.45,
+        roughness: 0.35
+      });
+
+      child.userData.partKey = key;
+      meshes.push({ mesh: child, key, originalMat, ghostMat, highlightMat });
+    }
+
+    function finishSceneSetup(rootObj, modelObj, pendingPartQuery = '') {
+      currentRoot = rootObj;
+      scene.add(currentRoot);
+
+      const box = new THREE.Box3().setFromObject(currentRoot);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      currentRoot.position.sub(center);
+      currentRoot.position.y += size.y / 2;
+
+      const maxSide = Math.max(size.x, size.y, size.z, 0.5);
+      camera.position.set(maxSide * 1.4, maxSide * 1.1, maxSide * 1.6);
+      controls.target.set(0, size.y / 2, 0);
+      controls.update();
+
+      hudInfo.innerHTML = `Model: <strong>${modelObj.title}</strong> | Detallar: <strong>${meshes.length}</strong>`;
+      renderPartsList(filterInput.value);
+      setStatus(`Model yuklandi (${meshes.length} detal)`, 'ok');
+
+      const targetQuery = pendingPartQuery || getInitialStartParam();
+      if (targetQuery) {
+        codeInput.value = targetQuery;
+        const matched = findBestPart(targetQuery);
+        if (matched) selectPart(matched.key, true);
+        else setStatus(`Kod topilmadi: ${targetQuery}`, 'err');
+      }
+    }
+
+    function buildBuiltinShkaf() {
+      const group = new THREE.Group();
+      BUILTIN_SHKAF_PARTS.forEach((p, idx) => {
+        const geom = new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
+        const mat = new THREE.MeshStandardMaterial({
+          color: p.color,
+          roughness: 0.65,
+          metalness: 0.05
+        });
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.name = p.key;
+        mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geom),
+          new THREE.LineBasicMaterial({ color: 0x3b4252 })
+        );
+        mesh.add(edges);
+
+        group.add(mesh);
+        registerMesh(mesh, `SHK01-D${String(idx + 1).padStart(2, '0')}`);
+      });
+      return group;
+    }
+
+    function loadModel(modelObj, pendingPartQuery = '') {
+      if (currentRoot) {
+        scene.remove(currentRoot);
+        currentRoot = null;
+      }
+      meshes = [];
+      selectedKey = null;
+      renderDetailCard(null);
+      setStatus('3D model yuklanmoqda...');
+
+      if (modelObj.builtin === 'shkaf01') {
+        const group = buildBuiltinShkaf();
+        finishSceneSetup(group, modelObj, pendingPartQuery);
+        return;
+      }
+
+      loader.load(
+        modelObj.url,
+        (gltf) => {
+          let autoIdx = 1;
+          gltf.scene.traverse((child) => {
+            if (child.isMesh) {
+              registerMesh(child, `${modelObj.prefix}-D${String(autoIdx++).padStart(2, '0')}`);
+            }
+          });
+          finishSceneSetup(gltf.scene, modelObj, pendingPartQuery);
+        },
+        undefined,
+        (err) => {
+          console.error(err);
+          setStatus('GLB fayl yuklanmadi. URL manzilni tekshiring.', 'err');
+        }
+      );
+    }
+
+    function getInitialStartParam() {
+      const tgParam = tg?.initDataUnsafe?.start_param;
+      if (tgParam) return tgParam;
+      const params = new URLSearchParams(window.location.search);
+      return params.get('startapp') || params.get('tgWebAppStartParam') || params.get('part') || params.get('code') || '';
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moved > 6 || !meshes.length) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(meshes.map(m => m.mesh), false);
+      if (hits.length > 0) {
+        const key = hits[0].object.userData.partKey;
+        if (key) selectPart(key, false);
+      }
+    });
+
+    function handleSearch() {
+      const val = codeInput.value.trim();
+      if (!val) {
+        setStatus('Kod yoki havola kiriting.', 'err');
+        return;
+      }
+      const parsed = parseIncomingCode(val);
+      if (parsed.modelHint) {
+        const foundIdx = MODELS.findIndex(m =>
+          norm(m.code) === norm(parsed.modelHint) || norm(m.prefix) === norm(parsed.modelHint)
+        );
+        if (foundIdx !== -1 && modelSelect.value !== String(foundIdx)) {
+          modelSelect.value = String(foundIdx);
+          loadModel(MODELS[foundIdx], parsed.partHint || val);
+          return;
+        }
+      }
+      const matched = findBestPart(val);
+      if (matched) {
+        selectPart(matched.key, true);
+      } else {
+        setStatus(`"${val}" bo‘yicha detal topilmadi.`, 'err');
+        haptic('heavy');
+      }
+    }
+
+    findBtn.addEventListener('click', handleSearch);
+    codeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSearch();
+    });
+    resetBtn.addEventListener('click', () => selectPart(null, false));
+    filterInput.addEventListener('input', () => renderPartsList(filterInput.value));
+
+    modelSelect.addEventListener('change', () => {
+      const chosen = MODELS[Number(modelSelect.value)] || MODELS[0];
+      loadModel(chosen);
+    });
+
+    let html5Qr = null;
+    let camActive = false;
+
+    async function toggleCameraQr() {
+      if (camActive) {
+        try { await html5Qr.stop(); } catch (_) {}
+        qrReaderEl.style.display = 'none';
+        camActive = false;
+        camBtn.textContent = 'Kamera QR';
+        camBtn.classList.remove('active');
+        return;
+      }
+
+      if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        setStatus('Kamera faqat HTTPS yoki localhost manzilida ishlaydi.', 'err');
+        return;
+      }
+
+      qrReaderEl.style.display = 'block';
+      html5Qr = html5Qr || new Html5Qrcode('qr-reader');
+      try {
+        await html5Qr.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          async (decodedText) => {
+            codeInput.value = decodedText;
+            handleSearch();
+            try { await html5Qr.stop(); } catch (_) {}
+            qrReaderEl.style.display = 'none';
+            camActive = false;
+            camBtn.textContent = 'Kamera QR';
+            camBtn.classList.remove('active');
+          },
+          () => {}
+        );
+        camActive = true;
+        camBtn.textContent = 'To‘xtatish';
+        camBtn.classList.add('active');
+        setStatus('QR-kodni kameraga tuting...');
+      } catch (err) {
+        qrReaderEl.style.display = 'none';
+        setStatus('Kamerani ochib bo‘lmadi (ruxsat yoki qurilmani tekshiring).', 'err');
+      }
+    }
+
+    camBtn.addEventListener('click', toggleCameraQr);
+
+    tgQrBtn.addEventListener('click', () => {
+      if (tg?.showScanQrPopup) {
+        tg.showScanQrPopup({ text: 'Detal QR-kodini skanerlang' }, (text) => {
+          if (text) {
+            codeInput.value = text;
+            handleSearch();
+            if (tg.closeScanQrPopup) tg.closeScanQrPopup();
+            return true;
+          }
+        });
+      } else {
+        toggleCameraQr();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const w = wrap.clientWidth;
+      const h = Math.max(1, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      pulsePhase += 0.06;
+
+      if (selectedKey) {
+        const activeItem = meshes.find(m => m.key === selectedKey);
+        if (activeItem) {
+          activeItem.highlightMat.emissiveIntensity = 0.35 + Math.sin(pulsePhase) * 0.2;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+    loadModel(MODELS[0]);
+  </script>
+</body>
+</html>
